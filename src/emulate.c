@@ -2055,10 +2055,32 @@ static bool rv_has_plic_trap(riscv_t *rv)
             (rv->csr_sip & rv->csr_sie));
 }
 
-static void rv_check_interrupt(riscv_t *rv)
+static FORCE_INLINE void rv_check_interrupt(riscv_t *rv)
 {
     vm_attr_t *attr = PRIV(rv);
-    if (peripheral_update_ctr-- == 0) {
+
+    /* Derive current timer from cycle counter for interrupt comparison.
+     * Timer is no longer incremented per-instruction; instead computed here.
+     * Optimized: Only update csr_sip if timer status actually changed.
+     */
+    uint64_t current_timer = rv->csr_cycle + rv->timer_offset;
+    uint32_t timer_int_pending = (current_timer > attr->timer) ? RV_INT_STI : 0;
+
+    /* Optimized: Check if timer interrupt state changed before writing.
+     * This reduces memory writes in the common case (no interrupts).
+     */
+    uint32_t old_timer_int = rv->csr_sip & RV_INT_STI;
+    if (unlikely(timer_int_pending != old_timer_int)) {
+        if (timer_int_pending)
+            rv->csr_sip |= RV_INT_STI;
+        else
+            rv->csr_sip &= ~RV_INT_STI;
+    }
+
+    /* Peripheral update check: only every 64 calls
+     * Optimize: Move expensive operations outside the fast path
+     */
+    if (unlikely(peripheral_update_ctr-- == 0)) {
         peripheral_update_ctr = 64;
 
 #if defined(__EMSCRIPTEN__)
@@ -2080,16 +2102,11 @@ static void rv_check_interrupt(riscv_t *rv)
 #endif /* RV32_HAS(GOLDFISH_RTC) */
     }
 
-    /* Derive current timer from cycle counter for interrupt comparison.
-     * Timer is no longer incremented per-instruction; instead computed here.
+    /* Check for pending interrupts (PLIC trap).
+     * Optimize: Use likely/unlikely to help branch prediction.
+     * Fast path: no traps (most common case in CoreMark).
      */
-    uint64_t current_timer = rv->csr_cycle + rv->timer_offset;
-    if (current_timer > attr->timer)
-        rv->csr_sip |= RV_INT_STI;
-    else
-        rv->csr_sip &= ~RV_INT_STI;
-
-    if (rv_has_plic_trap(rv)) {
+    if (unlikely(rv_has_plic_trap(rv))) {
         uint32_t intr_applicable = rv->csr_sip & rv->csr_sie;
         uint8_t intr_idx = ilog2(intr_applicable);
         switch (intr_idx) {
