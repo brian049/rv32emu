@@ -2187,8 +2187,10 @@ void rv_step(void *arg)
         ) {
             rv_insn_t *last_ir = prev->ir_tail;
             /* chain block */
-            if (prev->page_terminated) {
-                /* Page-terminated block: always falls through to next address.
+            if (!insn_is_branch(last_ir->opcode)) {
+                /* Non-branch instruction: always falls through to next block.
+                 * This optimization enables fallthrough chaining for all
+                 * non-branch instructions, not just page-terminated blocks.
                  * Use branch_taken for fallthrough (like unconditional jump).
                  */
                 if (!last_ir->branch_taken)
