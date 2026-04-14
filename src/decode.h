@@ -432,6 +432,8 @@ typedef struct rv_insn {
 
     uint32_t pc;
 
+    uint16_t cycle_count;
+
     /* Tail-call optimization (TCO) allows a C function to replace a function
      * call to another function or itself, followed by a simple return of the
      * function's result, with a direct jump to the target function. This

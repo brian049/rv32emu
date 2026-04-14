@@ -686,7 +686,7 @@ FORCE_INLINE bool insn_is_branch(uint8_t opcode)
                                         uint64_t cycle, uint32_t PC)           \
     {                                                                          \
         RVOP_SYNC_PC(rv, PC);                                                  \
-        cycle++;                                                               \
+        cycle += ir->cycle_count;                                              \
         code;                                                                  \
         IIF(RV32_HAS(SYSTEM))(                                                 \
             if (need_handle_signal) {                                          \

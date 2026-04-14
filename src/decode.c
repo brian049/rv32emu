@@ -2045,6 +2045,69 @@ end:
         ret = false;
 #endif
 
+    /* Set cycle_count based on instruction opcode.
+     * Most instructions take 1 cycle by default.
+     * Some complex operations take more cycles.
+     */
+    if (ret) {  /* Only set if instruction was successfully decoded */
+        ir->cycle_count = 1;  /* default: 1 cycle */
+
+        /* Multi-cycle instructions (M extension) */
+#if RV32_HAS(EXT_M)
+        switch (ir->opcode) {
+        case rv_insn_mul:
+        case rv_insn_mulh:
+        case rv_insn_mulhu:
+        case rv_insn_mulhsu:
+            ir->cycle_count = 3;  /* Multiply typically 3 cycles */
+            break;
+        case rv_insn_div:
+        case rv_insn_divu:
+        case rv_insn_rem:
+        case rv_insn_remu:
+            ir->cycle_count = 5;  /* Divide typically 5 cycles */
+            break;
+        default:
+            break;
+        }
+#endif
+
+        /* Floating-point operations (F extension) */
+#if RV32_HAS(EXT_F)
+        switch (ir->opcode) {
+        case rv_insn_fadds:
+        case rv_insn_fsubs:
+        case rv_insn_fmuls:
+            ir->cycle_count = 3;
+            break;
+        case rv_insn_fdivs:
+            ir->cycle_count = 10;
+            break;
+        case rv_insn_fsqrts:
+            ir->cycle_count = 5;
+            break;
+        default:
+            break;
+        }
+#endif
+
+        /* Memory operations (typically 2-3 cycles due to cache/memory latency) */
+        switch (ir->opcode) {
+        case rv_insn_lb:
+        case rv_insn_lh:
+        case rv_insn_lw:
+        case rv_insn_lbu:
+        case rv_insn_lhu:
+        case rv_insn_sb:
+        case rv_insn_sh:
+        case rv_insn_sw:
+            ir->cycle_count = 2;  /* Memory access: 2 cycles */
+            break;
+        default:
+            break;
+        }
+    }
+
     return ret;
 
 #undef OP_UNIMP
